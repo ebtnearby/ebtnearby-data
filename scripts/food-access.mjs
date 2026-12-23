@@ -7,7 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { unzip } from './lib/unzip.mjs';
 import { parseCsv } from './lib/csv.mjs';
-import { rollup, lramTracts, sramTracts, merge } from './lib/rollup.mjs';
+import { rollup, lramTracts, sramTracts, merge, nationalCounts } from './lib/rollup.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const CACHE = path.join(ROOT, '.cache');
@@ -99,6 +99,18 @@ function check(out) {
     const nat = out.national[m];
     if (!(nat > 1 && nat < 50)) problems.push(`${m}: national share ${nat}% looks wrong`);
   }
+  // Counts: a part never exceeds its whole, and the national totals sit near ERS's own (2,483,853 households with
+  // no vehicle beyond 1/2 mile of a SNAP store, 2025; 9,000+ LILA tracts in 2019).
+  for (const c of counties) {
+    const n = `${c.name}, ${c.state}`;
+    if (c.sramHunvHalf > c.sramHunv) problems.push(`${n}: no-vehicle households far (${c.sramHunvHalf}) over all no-vehicle (${c.sramHunv})`);
+    if (c.sramSnapFar > c.sramSnap) problems.push(`${n}: SNAP households far (${c.sramSnapFar}) over all SNAP (${c.sramSnap})`);
+    for (const m of ['lram', 'sram']) if (c[`${m}Lila`] > c[`${m}Tracts`]) problems.push(`${n}: ${m} LILA tracts over tracts`);
+  }
+  const n = out.national;
+  if (!(n.sramHunvHalf > 1e6 && n.sramHunvHalf < 5e6)) problems.push(`sram: ${n.sramHunvHalf} no-vehicle households far looks wrong`);
+  if (!(n.sramSnapFar > 5e5 && n.sramSnapFar < 1e7)) problems.push(`sram: ${n.sramSnapFar} SNAP households far looks wrong`);
+  for (const m of ['lram', 'sram']) if (!(n[`${m}Lila`] > 1000 && n[`${m}Lila`] < n[`${m}Tracts`] / 2)) problems.push(`${m}: ${n[`${m}Lila`]} LILA tracts looks wrong`);
   if (problems.length) throw new Error(`checks failed:\n  ${problems.join('\n  ')}`);
 }
 
@@ -125,7 +137,17 @@ const out = {
     name: m.name, publisher: 'USDA Economic Research Service', year: yearOf(zips[id].url, id === 'sram' ? 2025 : 2019),
     stores: m.stores, population: m.population, url: zips[id].url, page: PAGE, sha256: zips[id].sha256, bytes: zips[id].bytes,
   }])),
-  national: { lram: nat(lram), sram: nat(sram20) },
+  counts: {
+    Tracts: 'census tracts with people',
+    Lila: 'census tracts flagged low income and low access at 1 mile (urban) or 10 miles (rural): LILATracts_1And10 (LRAM), SD_SRAM_LILATracts_1And10 (SRAM)',
+    LilaPop: 'people living in those tracts (Pop2010 / POP2020)',
+    Hh: 'occupied housing units, 2020 Census (OHU2020; SRAM only)',
+    Hunv: 'housing units without a vehicle (TractHUNV; SRAM only)',
+    HunvHalf: 'housing units without a vehicle more than 1/2 mile from a SNAP store, straight line, urban and rural tracts (SD_SRAM_lahunvhalf; SRAM only)',
+    Snap: 'housing units receiving SNAP benefits (TractSNAP; SRAM only)',
+    SnapFar: 'housing units receiving SNAP more than 1 mile (urban tract, SD_SRAM_lasnap1) or 10 miles (rural tract, SD_SRAM_lasnap10) from a SNAP store (SRAM only)',
+  },
+  national: { lram: nat(lram), sram: nat(sram20), ...nationalCounts(states) },
   states,
   counties,
 };
@@ -135,4 +157,5 @@ fs.mkdirSync(OUT, { recursive: true });
 const json = JSON.stringify(out);
 fs.writeFileSync(path.join(OUT, 'food-access.json'), json);
 log(`out/food-access.json: ${Object.keys(counties).length} counties, ${Object.keys(states).length} states, ${(json.length / 1024).toFixed(0)} KB`);
+log(`national counts: ${JSON.stringify(nationalCounts(states))}`);
 log(`national: ${out.national.lram}% far from a supermarket (${out.sources.lram.year}), ${out.national.sram}% far from any SNAP store (${out.sources.sram.year})`);

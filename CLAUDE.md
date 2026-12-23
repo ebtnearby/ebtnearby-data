@@ -21,7 +21,7 @@ leaves a line out there. README.md has the file format and the method.
 | --- | --- |
 | `scripts/food-access.mjs` | Downloads the ERS Food Access Research Atlas (SRAM 2025 + LRAM 2019 zips), builds `out/food-access.json` |
 | `scripts/lib/unzip.mjs`, `csv.mjs` | Minimal zip reader and CSV parser |
-| `scripts/lib/rollup.mjs` | Tracts -> counties/states, `normPlace`, merge of both maps |
+| `scripts/lib/rollup.mjs` | Tracts -> counties/states (shares and summed counts), `normPlace`, merge of both maps, `nationalCounts` |
 | `scripts/tests/*.test.mjs`, `scripts/test.mjs` | Unit tests (no network) |
 | `.github/workflows/food-access.yml` | Twice a year + by hand; publishes only when ERS's zips changed |
 
@@ -31,6 +31,14 @@ leaves a line out there. README.md has the file format and the method.
 - LRAM: one CSV, 72,531 tracts (2010), `NULL` for blank. Tract ids lost their leading zero (pad to 11).
 - SRAM: straight-line, driving and general CSVs, 84,119 tracts (2020); Urban and POP2020 are in the general file.
   `County24` differs from `County20` only in Connecticut.
-- The site shows the LRAM (supermarket) figure; SRAM counts convenience and dollar stores as access.
+- The site shows the LRAM (supermarket) share; SRAM counts convenience and dollar stores as access.
+- Counts (2026-12-22, fields in README): SRAM has housing units without a vehicle (`SD_SRAM_lahunvhalf`, `lahunv1`,
+  `lahunv10`, `lahunv20`) and receiving SNAP (`SD_SRAM_lasnaphalf`, `lasnap1`, `lasnap10`, `lasnap20`) filled for every
+  tract, so they are summed as they are. The site shows the no-car count at 1/2 mile and the SNAP count at 1 mile
+  (urban) / 10 miles (rural), plus `LILATracts_1And10` tract counts from both maps. Totals and denominators come from
+  the SRAM general file (`OHU2020`, `TractHUNV`, `TractSNAP`). Checks: a part never over its whole, national totals in
+  range. The workflow publishes only when the zips change: run it with `force=true` after an output format change.
+- Licence: ERS data is public domain (CC0). Refresh: ERS updates the atlas every few years; the workflow checks
+  January 15 and July 15.
 - 2019 match against the site: 3,118 of 3,135 counties. Not covered: Connecticut planning regions (the USDA store
   feed uses them; LRAM has the old counties), old Alaska areas, Bedford City VA, Guam, Virgin Islands.
