@@ -1,0 +1,11 @@
+{
+  "name": "ebtnearby-data",
+  "private": true,
+  "type": "module",
+  "description": "Slow-changing context data for EBTNearby, rolled up to counties. No dependencies.",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "food-access": "node scripts/food-access.mjs",
+    "test": "node scripts/test.mjs"
+  }
+}
